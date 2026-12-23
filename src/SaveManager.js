@@ -15,6 +15,8 @@ export class SaveManager {
                 mapSize,
                 difficulty,
                 currentQuest: this.gameLogic.currentQuest || 1,
+                unlockedTechs: this.gameLogic.unlockedTechs || [],
+                rebirthCount: this.gameLogic.rebirthCount || 0,
                 inventory: this.gameLogic.inventory,
                 timestamp: Date.now(),
                 buildings: this.gameLogic.buildings.map(b => ({
@@ -30,6 +32,8 @@ export class SaveManager {
                     outputBuffer: b.outputBuffer,
                     progress: b.progress,
                     storageFilter: b.storageFilter,
+                    storageFilters: b.storageFilters || (b.storageFilter ? [b.storageFilter] : []),
+                    storedItems: b.storedItems || {},
                     inventoryCount: b.inventoryCount,
                     activeBurn: b.activeBurn,
                     burnProgress: b.burnProgress,
@@ -67,6 +71,10 @@ export class SaveManager {
             
             const data = JSON.parse(json);
             
+            // Restore tech tree & rebirth state
+            this.gameLogic.unlockedTechs = Array.isArray(data.unlockedTechs) ? data.unlockedTechs : [];
+            this.gameLogic.rebirthCount = Number(data.rebirthCount) || 0;
+
             // Restore inventory immediately, merging with existing keys
             if (data.inventory) {
                 for (const [k, v] of Object.entries(data.inventory)) {
@@ -156,7 +164,23 @@ export class SaveManager {
                     newBld.outputBuffer = bData.outputBuffer || {};
                     newBld.progress = bData.progress || 0;
                     
-                    if (bData.storageFilter !== undefined) newBld.storageFilter = bData.storageFilter;
+                    if (bData.storageFilters !== undefined) {
+                        newBld.storageFilters = Array.isArray(bData.storageFilters) ? bData.storageFilters : [];
+                        newBld.storageFilter = newBld.storageFilters[0] || null;
+                    } else if (bData.storageFilter !== undefined) {
+                        newBld.storageFilter = bData.storageFilter;
+                        newBld.storageFilters = bData.storageFilter ? [bData.storageFilter] : [];
+                    } else {
+                        newBld.storageFilters = [];
+                        newBld.storageFilter = null;
+                    }
+                    if (bData.storedItems !== undefined) {
+                        newBld.storedItems = bData.storedItems;
+                    } else if (newBld.storageFilter && (bData.inventoryCount || 0) > 0) {
+                        newBld.storedItems = { [newBld.storageFilter]: bData.inventoryCount };
+                    } else {
+                        newBld.storedItems = {};
+                    }
                     if (bData.inventoryCount !== undefined) newBld.inventoryCount = bData.inventoryCount;
                     if (bData.burnQueue !== undefined) newBld.burnQueue = bData.burnQueue;
                     if (bData.activeBurn !== undefined) newBld.activeBurn = bData.activeBurn;

@@ -1,4 +1,4 @@
-import { ALL_ITEM_KEYS, getItemDisplayName } from './Config.js';
+import { ALL_ITEM_KEYS, ITEM_METADATA, QUEST_DEFINITIONS, TECH_TREE, getItemDisplayName } from './Config.js';
 
 export class UI {
     constructor(app, logic) {
@@ -45,9 +45,11 @@ export class UI {
         this._lastGoalQuest = null;
         this._goalBars = null;
         this._uiTimer = 0;
+        this._activeTechTab = 'tree';
         
         this.bindEvents();
         this.populateMachineSubmenu();
+        this.renderTechTree();
         this._setupRateTooltips();
         this.updateDisplay();
         
@@ -67,9 +69,9 @@ export class UI {
                 const previousTotal = currentTotal - phonesEarned;
                 
                 if (previousTotal === 0 && currentTotal > 0) {
-                    this.showNotification("Phones are waiting in the hotel!", '#ffd700');
+                    this.showNotification("Phones waiting in hotel — drones only haul cargo, manual pickup required!", '#ffd700');
                 } else if (previousTotal < 12 && currentTotal >= 12) {
-                    this.showNotification("Mr. Bethune has been so generous, but you're keeping him waiting!", '#ffd700');
+                    this.showNotification("Mr. Bethune is waiting — drones only move materials, go collect your phones!", '#ffd700');
                 }
             }
         };
@@ -78,77 +80,68 @@ export class UI {
     showNotification(text, color = '#2ecc71') {
         const isMobile = window.isMobile || document.body.classList.contains('mobile-mode');
         const toast = document.createElement('div');
+        toast.className = 'matte-glass-toast';
         toast.setAttribute('role', 'status');
         toast.setAttribute('aria-live', 'polite');
-        toast.style.top = '-100px'; // Start off-screen
 
         const lowerText = text.toLowerCase();
         const isSaveNotif = lowerText.includes('sav');
-        let icon = 'ℹ️';
-        if (lowerText.includes('phone') || lowerText.includes('hotel') || lowerText.includes('bethune')) {
-            icon = '📱';
+        let iconMarkup = '';
+
+        if (isSaveNotif) {
+            iconMarkup = `<svg width="20" height="20" viewBox="0 0 24 24" style="transform: rotate(-90deg); overflow: visible;" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" fill="none" stroke="rgba(255, 255, 255, 0.25)" stroke-width="2.5" />
+                <circle cx="12" cy="12" r="9" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="56" stroke-dashoffset="56" style="transform-origin: center; animation: drawRing 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) 0.2s forwards;" />
+            </svg>`;
+        } else if (lowerText.includes('phone') || lowerText.includes('hotel') || lowerText.includes('bethune') || lowerText.includes('drone')) {
+            iconMarkup = `<span aria-hidden="true">🛸</span>`;
+        } else {
+            iconMarkup = `<span aria-hidden="true">ℹ️</span>`;
         }
 
-        if (isMobile) {
-            toast.className = 'mobile-glass-notif save-toast';
-            const iconMarkup = isSaveNotif
-                ? `<svg width="22" height="22" viewBox="0 0 24 24" style="position: absolute; top: 0; left: 0; transform: rotate(-90deg); overflow: visible; filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.65));" aria-hidden="true">
-                        <circle cx="12" cy="12" r="9.5" fill="none" stroke="rgba(255, 255, 255, 0.24)" stroke-width="2.5" />
-                        <circle cx="12" cy="12" r="9.5" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="60" stroke-dashoffset="60" style="transform-origin: center; animation: drawRing 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) 0.4s forwards, ringPop 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) 2.2s forwards;" />
-                   </svg>`
-                : `<span aria-hidden="true">${icon}</span>`;
-
-            toast.innerHTML = `
-                <div class="mobile-notif-icon">
-                    ${iconMarkup}
-                </div>
-                <div class="mobile-notif-text">
-                    ${text}
+        let bodyMarkup = '';
+        if (text.includes(' — ')) {
+            const [heading, detail] = text.split(' — ');
+            bodyMarkup = `
+                <div class="mgt-text-block">
+                    <span class="mgt-title">${heading}</span>
+                    <span class="mgt-subtitle">${detail}</span>
                 </div>
             `;
         } else {
-            toast.className = 'glass-panel';
-            toast.style.position = 'fixed';
-            toast.style.left = '50%';
-            toast.style.transform = 'translateX(-50%)';
-            toast.style.zIndex = '25000';
-            toast.style.transition = 'all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275)'; // Springy effect
-            toast.style.display = 'flex';
-            toast.style.alignItems = 'center';
-            toast.style.gap = '15px';
-            toast.style.padding = '15px 30px';
-            toast.style.border = '1px solid rgba(255, 255, 255, 0.1)';
-            toast.style.borderTop = `2px solid ${color}`;
-            toast.style.boxShadow = `0 10px 30px rgba(0,0,0,0.8), inset 0 10px 20px rgba(0,0,0,0.5), 0 0 15px ${color}40`;
-            toast.style.pointerEvents = 'none';
-
-            toast.innerHTML = `
-                <div style="font-size: 2em; filter: drop-shadow(0 0 5px ${color});" aria-hidden="true">${icon}</div>
-                <div style="display: flex; flex-direction: column;">
-                    <span style="font-family: var(--font-display, Orbitron, sans-serif); color: ${color}; font-size: 1.1em; font-weight: bold; letter-spacing: 1px; text-transform: uppercase;">Notification</span>
-                    <span style="font-size: 0.95em; color: #fff; font-family: var(--font-main, Rajdhani, sans-serif);">${text}</span>
+            bodyMarkup = `
+                <div class="mgt-text-block">
+                    <span class="mgt-text">${text}</span>
                 </div>
             `;
         }
-        
+
+        toast.innerHTML = `
+            <div class="mgt-icon-disc">
+                ${iconMarkup}
+            </div>
+            ${bodyMarkup}
+        `;
+
         document.body.appendChild(toast);
+
+        // Slide in to top
+        const targetTop = isMobile
+            ? 'max(env(safe-area-inset-top, 0px) + 12px, 16px)'
+            : '24px';
         
-        // Trigger reflow
-        void toast.offsetWidth;
-        
-        // Slide in
-        toast.style.top = isMobile
-            ? 'max(env(safe-area-inset-top, 0px) + 14px, 20px)'
-            : '30px';
-        
-        // Slide out after 3 seconds
+        requestAnimationFrame(() => {
+            toast.style.top = targetTop;
+            toast.classList.add('visible');
+        });
+
         setTimeout(() => {
+            toast.classList.remove('visible');
             toast.style.top = '-100px';
-            toast.style.opacity = '0';
             setTimeout(() => {
                 if (toast.parentNode) toast.parentNode.removeChild(toast);
             }, 500);
-        }, 3000);
+        }, 3600);
     }
 
 
@@ -178,7 +171,7 @@ export class UI {
                 document.getElementById('mt-name').textContent = mac.name;
                 document.getElementById('mt-desc').textContent = mac.desc || '';
                 document.getElementById('mt-size').textContent = mac.size || '1×1';
-                document.getElementById('mt-cost').textContent = mac.cost;
+                document.getElementById('mt-cost').textContent = this.logic.getBuildingCost(mac.id);
                 
                 tooltip.style.display = 'block';
                 tooltip.style.bottom = 'auto';
@@ -308,9 +301,19 @@ export class UI {
 
         window.addEventListener('keydown', (e) => {
             if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-            if (e.key.toLowerCase() === 'i') {
+            const k = e.key.toLowerCase();
+            if (k === 'i') {
                 if (!window.isMobile) {
                     toggleCollapse();
+                }
+            } else if (k === 't') {
+                if (!window.isMobile && techToggle) {
+                    techToggle.click();
+                }
+            } else if (e.key === 'Escape') {
+                if (techPage && techPage.classList.contains('active')) {
+                    const closeBtn = document.getElementById('close-tech-tree-btn');
+                    if (closeBtn) closeBtn.click();
                 }
             }
         });
@@ -423,6 +426,20 @@ export class UI {
                     const isActive = techPage.classList.toggle('active');
                     techToggle.classList.toggle('active', isActive);
                     techToggle.classList.toggle('open', isActive);
+                    if (isActive) this.renderTechTree();
+                });
+            }
+
+            const closeTechBtn = document.getElementById('close-tech-tree-btn');
+            if (closeTechBtn && techPage) {
+                closeTechBtn.addEventListener('click', () => {
+                    if (this.app.soundEngine) this.app.soundEngine.play('click');
+                    techPage.classList.remove('active');
+                    if (panel) panel.classList.remove('swiped-left');
+                    if (techToggle) {
+                        techToggle.classList.remove('active');
+                        techToggle.classList.remove('open');
+                    }
                 });
             }
 
@@ -544,9 +561,20 @@ export class UI {
         const machineBtn = document.getElementById('btn-machine-category');
         const machineSubmenu = document.getElementById('machine-submenu');
         
+        // Anchor the submenu just above the bottom toolbar so it never overlaps it
+        const positionMachineSubmenu = () => {
+            if (window.isMobile || !machineSubmenu.classList.contains('show')) return;
+            const toolbar = document.getElementById('bottom-toolbar');
+            if (!toolbar) return;
+            const rect = toolbar.getBoundingClientRect();
+            machineSubmenu.style.bottom = `${Math.round(window.innerHeight - rect.top + 10)}px`;
+        };
+        window.addEventListener('resize', positionMachineSubmenu);
+
         machineBtn.addEventListener('click', () => {
             if (this.app.soundEngine) this.app.soundEngine.play('whoosh');
             machineSubmenu.classList.toggle('show');
+            positionMachineSubmenu();
             
             if (window.isMobile) {
                 const isMenuOpen = machineSubmenu.classList.contains('show');
@@ -733,7 +761,8 @@ export class UI {
         
         if (building.isExtractor) {
             title.textContent = building.type.charAt(0).toUpperCase() + building.type.slice(1) + ' Extractor';
-            info.innerHTML = `Extracts: <strong>${building.type}</strong><br>Rate: <strong>${building.rate.toFixed(2)}</strong>/s`;
+            const effRate = +(building.rate * this.logic.getMiningSpeedMultiplier()).toFixed(2);
+            info.innerHTML = `Extracts: <strong>${building.type}</strong><br>Rate: <strong>${effRate}</strong>/s`;
             document.getElementById('recipe-buffer-status').innerHTML = '';
             document.getElementById('recipe-progress-bar').style.width = '0%';
             return;
@@ -746,9 +775,17 @@ export class UI {
                 return;
             }
             const recipeData = this.logic.recipes[recipeKey];
-            let costText = Object.entries(recipeData.inputs).map(([k,v]) => `${v} ${k}`).join(', ');
-            let yieldText = Object.entries(recipeData.outputs).map(([k,v]) => `${v} ${k}`).join(', ');
-            info.innerHTML = `<strong>Cost:</strong> ${costText}<br><strong>Yields:</strong> ${yieldText}<br><strong>Time:</strong> ${recipeData.time}s`;
+            const isUnlocked = this.logic.isRecipeUnlocked(recipeKey);
+            let costText = Object.entries(recipeData.inputs).map(([k,v]) => `${v} ${getItemDisplayName(k)}`).join(', ');
+            let yieldText = Object.entries(recipeData.outputs).map(([k,v]) => `${v} ${getItemDisplayName(k)}`).join(', ');
+            const effTime = +(recipeData.time / this.logic.getCraftingSpeedMultiplier(building.type)).toFixed(2);
+            let lockBanner = '';
+            if (!isUnlocked && recipeData.techReq) {
+                const tech = TECH_TREE.find(t => t.id === recipeData.techReq);
+                const techName = tech ? tech.name : recipeData.techReq;
+                lockBanner = `<div style="color:#ff7675; font-weight:bold; margin-bottom:4px;">Requires Tech: ${techName}</div>`;
+            }
+            info.innerHTML = `${lockBanner}<strong>Cost:</strong> ${costText}<br><strong>Yields:</strong> ${yieldText}<br><strong>Time:</strong> ${effTime}s`;
         };
         
         updateInfoText(building.activeRecipe);
@@ -766,12 +803,21 @@ export class UI {
         // Find recipes that this machine can process
         for (const [recipeKey, recipeData] of Object.entries(this.logic.recipes)) {
             if (recipeData.machine === building.type) {
+                const isUnlocked = this.logic.isRecipeUnlocked(recipeKey);
                 const btn = document.createElement('button');
                 btn.className = 'tool-btn';
                 btn.style.display = 'block';
                 btn.style.width = '100%';
                 btn.style.marginBottom = '5px';
-                btn.textContent = recipeData.name;
+
+                if (!isUnlocked) {
+                    const tech = TECH_TREE.find(t => t.id === recipeData.techReq);
+                    btn.classList.add('locked');
+                    btn.style.opacity = '0.6';
+                    btn.textContent = `${recipeData.name} (${tech ? tech.name : 'Tech Tree'})`;
+                } else {
+                    btn.textContent = recipeData.name;
+                }
                 
                 if (building.activeRecipe === recipeKey) {
                     btn.classList.add('active');
@@ -786,6 +832,12 @@ export class UI {
                 });
                 
                 btn.addEventListener('click', () => {
+                    if (!isUnlocked) {
+                        updateInfoText(recipeKey);
+                        const tech = TECH_TREE.find(t => t.id === recipeData.techReq);
+                        this.showNotification(`Recipe Locked — Research "${tech ? tech.name : 'Tech'}" in the Tech Tree!`);
+                        return;
+                    }
                     if (building.activeRecipe === recipeKey) return;
                     
                     let hasResources = false;
@@ -822,67 +874,82 @@ export class UI {
         }
     }
 
+    /** Minimal stroke icon set used by the storage UI (inherits currentColor). */
+    _svgIcon(name, size = 18) {
+        const paths = {
+            drone: '<rect x="9.5" y="9.5" width="5" height="5" rx="1.2"/><path d="M9.5 9.5L7 7M14.5 9.5L17 7M9.5 14.5L7 17M14.5 14.5L17 17"/><circle cx="5.5" cy="5.5" r="2.5"/><circle cx="18.5" cy="5.5" r="2.5"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>',
+            layers: '<path d="M12 3.5l8.5 4.5L12 12.5 3.5 8 12 3.5z"/><path d="M3.5 12.25L12 16.75l8.5-4.5"/><path d="M3.5 16.25L12 20.75l8.5-4.5"/>',
+            exchange: '<path d="M5 8.5h13.5M15 5l3.5 3.5L15 12"/><path d="M19 15.5H5.5M9 12l-3.5 3.5L9 19"/>',
+            search: '<circle cx="10.75" cy="10.75" r="6.25"/><path d="M15.5 15.5l4.5 4.5"/>',
+            info: '<circle cx="12" cy="12" r="8.75"/><path d="M12 11v5.25"/><path d="M12 7.75h.01" stroke-width="2.4"/>',
+            check: '<path d="M5.5 12.5l4 4L18.5 7.5"/>',
+            lock: '<rect x="5.5" y="10.75" width="13" height="9.25" rx="2.25"/><path d="M8.5 10.75V8a3.5 3.5 0 0 1 7 0v2.75"/>',
+            close: '<path d="M7 7l10 10M17 7L7 17"/>',
+            box: '<path d="M4 7.75L12 3.5l8 4.25v8.5L12 20.5l-8-4.25z"/><path d="M4 7.75L12 12l8-4.25M12 12v8.5"/>'
+        };
+        return `<svg class="ui-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || ''}</svg>`;
+    }
+
     showStorageGuidePopup(force = false) {
         if (!force && localStorage.getItem('satislite_storage_guide_seen')) {
             return;
         }
         localStorage.setItem('satislite_storage_guide_seen', 'true');
 
+        const capStr = this.logic.getStorageCap().toLocaleString();
         let backdrop = document.getElementById('storage-guide-backdrop');
         if (!backdrop) {
             backdrop = document.createElement('div');
             backdrop.id = 'storage-guide-backdrop';
             backdrop.className = 'storage-guide-backdrop';
-            backdrop.setAttribute('role', 'dialog');
-            backdrop.setAttribute('aria-modal', 'true');
-            backdrop.setAttribute('aria-labelledby', 'storage-guide-title');
 
             backdrop.innerHTML = `
-                <div class="storage-guide-modal" onclick="event.stopPropagation()">
-                    <div class="storage-guide-header">
-                        <h3 id="storage-guide-title">
-                            <span style="font-size:1.15em;">📦</span> Storage Box Guide
-                        </h3>
-                        <button type="button" class="storage-guide-close-btn" id="storage-guide-close" aria-label="Close guide">✖</button>
-                    </div>
-                    <div class="storage-guide-body">
-                        <div class="storage-guide-tip">
-                            <div class="storage-guide-tip-icon">🔍</div>
-                            <div>
-                                <div class="storage-guide-tip-title">Material Assignment</div>
-                                <div class="storage-guide-tip-desc">Search and select a single material to store. Belts and machines only deliver items into this container when assigned.</div>
-                            </div>
-                        </div>
-                        <div class="storage-guide-tip">
-                            <div class="storage-guide-tip-icon">🔒</div>
-                            <div>
-                                <div class="storage-guide-tip-title">Locking Rule</div>
-                                <div class="storage-guide-tip-desc">Once items are stored, the container's material type is fixed until completely emptied.</div>
-                            </div>
-                        </div>
-                        <div class="storage-guide-tip">
-                            <div class="storage-guide-tip-icon">📊</div>
-                            <div>
-                                <div class="storage-guide-tip-title">Container Capacity</div>
-                                <div class="storage-guide-tip-desc">Stores up to 2,048 units of the configured material to buffer your production line.</div>
-                            </div>
+                <div class="storage-guide-card" role="dialog" aria-modal="true" aria-labelledby="storage-guide-title">
+                    <div class="sg-head">
+                        <div class="sg-badge">${this._svgIcon('box', 20)}</div>
+                        <div>
+                            <h3 id="storage-guide-title" class="sg-title">Storage Box</h3>
+                            <p class="sg-lead">Drones do all the hauling. Nothing moves unless a drone carries it.</p>
                         </div>
                     </div>
-                    <div class="storage-guide-footer">
-                        <button type="button" class="storage-guide-confirm-btn" id="storage-guide-confirm">Got It</button>
-                    </div>
+                    <ul class="sg-list">
+                        <li>
+                            <span class="sg-icon">${this._svgIcon('drone')}</span>
+                            <div>
+                                <span class="sg-item-title">Drones fill it</span>
+                                <span class="sg-item-desc">When a machine has surplus, a drone flies it to the nearest box that accepts that material.</span>
+                            </div>
+                        </li>
+                        <li>
+                            <span class="sg-icon">${this._svgIcon('layers')}</span>
+                            <div>
+                                <span class="sg-item-title">Pick any mix of materials</span>
+                                <span class="sg-item-desc">Select as many as you like. They share the box's <span id="sg-capacity-slots">${capStr}</span> slots.</span>
+                            </div>
+                        </li>
+                        <li>
+                            <span class="sg-icon">${this._svgIcon('exchange')}</span>
+                            <div>
+                                <span class="sg-item-title">Drones empty it too</span>
+                                <span class="sg-item-desc">When a machine or Leigh High needs something, drones fetch it from here. A material stays locked on the list until they've taken all of it.</span>
+                            </div>
+                        </li>
+                    </ul>
+                    <button type="button" class="sg-confirm" id="storage-guide-confirm">Got it</button>
                 </div>
             `;
 
             document.body.appendChild(backdrop);
 
             const closeGuide = () => {
+                if (!backdrop.classList.contains('active')) return;
                 if (this.app.soundEngine) this.app.soundEngine.play('click');
                 backdrop.classList.remove('active');
             };
 
-            backdrop.addEventListener('click', closeGuide);
-            backdrop.querySelector('#storage-guide-close').addEventListener('click', closeGuide);
+            backdrop.addEventListener('click', (e) => {
+                if (e.target === backdrop) closeGuide();
+            });
             backdrop.querySelector('#storage-guide-confirm').addEventListener('click', closeGuide);
 
             window.addEventListener('keydown', (e) => {
@@ -892,10 +959,15 @@ export class UI {
             });
         }
 
+        const capSlotsEl = backdrop.querySelector('#sg-capacity-slots');
+        if (capSlotsEl) {
+            capSlotsEl.textContent = capStr;
+        }
+
         // Reflow to ensure transition runs
         void backdrop.offsetWidth;
         backdrop.classList.add('active');
-        if (this.app.soundEngine) this.app.soundEngine.play('fanfare');
+        if (this.app.soundEngine) this.app.soundEngine.play('click');
 
         const confirmBtn = backdrop.querySelector('#storage-guide-confirm');
         if (confirmBtn && !window.isMobile && !document.body.classList.contains('mobile-mode')) {
@@ -904,70 +976,76 @@ export class UI {
     }
 
     renderStorageConfigurator(container, infoEl, building) {
-        const isLocked = (building.inventoryCount || 0) > 0;
+        this.logic.normalizeStorage(building);
+        const CAPACITY = this.logic.getStorageCap();
 
-        const itemsMeta = [
-            { key: 'iron', name: 'Iron', category: 'Raw Ore', color: '#BDC3C7', aliases: ['ore', 'metal'] },
-            { key: 'copper', name: 'Copper', category: 'Raw Ore', color: '#E67E22', aliases: ['ore', 'metal'] },
-            { key: 'coal', name: 'Coal', category: 'Raw Resource', color: '#34495E', aliases: ['fuel', 'carbon'] },
-            { key: 'gold', name: 'Gold', category: 'Precious Ore', color: '#F4D03F', aliases: ['ore', 'precious', 'metal'] },
-            { key: 'water', name: 'Water', category: 'Fluid', color: '#1FB0E8', aliases: ['liquid', 'h2o'] },
-            { key: 'poop', name: 'Biomass (Poop)', category: 'Organic', color: '#6E2C00', aliases: ['poop', 'biomass', 'waste', 'fertilizer'] },
-            { key: 'ironIngot', name: 'Iron Ingot', category: 'Smelted Ingot', color: '#ff6666', aliases: ['metal', 'bar', 'refined'] },
-            { key: 'copperIngot', name: 'Copper Ingot', category: 'Smelted Ingot', color: '#74b9ff', aliases: ['metal', 'bar', 'refined'] },
-            { key: 'ironPlate', name: 'Iron Plate', category: 'Crafted Part', color: '#bdc3c7', aliases: ['sheet', 'plate'] },
-            { key: 'ironRod', name: 'Iron Rod', category: 'Crafted Part', color: '#95a5a6', aliases: ['bar', 'rod'] },
-            { key: 'copperWire', name: 'Copper Wire', category: 'Crafted Part', color: '#e67e22', aliases: ['wire', 'cable', 'electrical'] },
-            { key: 'frame', name: 'Frame', category: 'Structural', color: '#34495e', aliases: ['chassis', 'cube', 'structure'] },
-            { key: 'panel', name: 'Panel', category: 'Advanced Part', color: '#9b59b6', aliases: ['sheet', 'board', 'plate'] }
-        ];
+        const itemsMeta = ITEM_METADATA;
+        const metaByKey = Object.fromEntries(itemsMeta.map(i => [i.key, i]));
+
+        const storedOf = (key) => Math.floor(building.storageInventory[key] || 0);
+        const isAssigned = (key) => building.storageFilters.includes(key);
 
         const configWrapper = document.createElement('div');
         configWrapper.className = 'storage-config-container';
 
-        // 1. Current Assignment Status Card
+        // 1. Summary card: assigned materials as chips + shared capacity
         const statusCard = document.createElement('div');
-        statusCard.className = 'storage-status-card';
-        
+        statusCard.className = 'storage-status-card storage-status-card--multi';
+
         const renderStatusCard = () => {
-            const currentKey = building.storageFilter;
-            const currentItem = itemsMeta.find(i => i.key === currentKey);
-            const swatchColor = currentItem ? currentItem.color : 'rgba(255, 255, 255, 0.2)';
-            const titleText = currentItem ? currentItem.name : 'Unassigned';
-            const subtitleText = currentItem
-                ? `${currentItem.category} • Stored: ${building.inventoryCount || 0} / 2048`
-                : 'Accepts nothing until assigned';
+            const filters = building.storageFilters;
+            const total = building.inventoryCount || 0;
+            const pct = Math.min(100, (total / CAPACITY) * 100);
+            const removable = filters.filter(k => storedOf(k) === 0);
+
+            const chips = filters.length === 0
+                ? '<span class="storage-chip-empty">No materials selected. Drones won\'t deliver here yet.</span>'
+                : filters.map(k => {
+                    const m = metaByKey[k] || { name: getItemDisplayName(k), color: '#fff' };
+                    const locked = storedOf(k) > 0;
+                    return `<span class="storage-chip ${locked ? 'locked' : ''}" data-key="${k}">
+                        <span class="storage-chip-dot" style="background:${m.color};"></span>
+                        ${m.name}
+                        ${locked
+                            ? `<span class="storage-chip-lock" title="Drones must empty this before it can be removed">${this._svgIcon('lock', 12)}</span>`
+                            : `<button type="button" class="storage-chip-x" data-remove="${k}" aria-label="Remove ${m.name}">${this._svgIcon('close', 12)}</button>`}
+                    </span>`;
+                }).join('');
 
             statusCard.innerHTML = `
-                <div class="storage-status-left">
-                    <span class="storage-status-swatch" style="background: ${swatchColor};"></span>
-                    <div>
-                        <div class="storage-status-title" style="display:flex; align-items:center; gap:6px;">
-                            ${titleText}
-                            <button type="button" class="storage-help-btn" title="View Storage Guide" aria-label="View Storage Guide">ℹ️</button>
-                        </div>
-                        <div class="storage-status-subtitle">${subtitleText}</div>
+                <div class="storage-status-top">
+                    <div class="storage-status-heading">
+                        <span class="storage-status-title">${filters.length === 0 ? 'Unassigned' : `${filters.length} material${filters.length === 1 ? '' : 's'} accepted`}</span>
+                        <button type="button" class="storage-help-btn" title="How storage works" aria-label="How storage works">${this._svgIcon('info', 16)}</button>
                     </div>
+                    ${removable.length > 0 ? '<button type="button" class="storage-clear-btn">Clear</button>' : ''}
                 </div>
-                ${currentKey ? `<button type="button" class="storage-clear-btn" ${isLocked ? 'disabled title="Cannot unassign while items are in storage"' : ''}>Unassign</button>` : ''}
+                <div class="storage-chip-row">${chips}</div>
+                <div class="storage-capacity">
+                    <div class="storage-capacity-track"><div class="storage-capacity-fill" style="width:${pct}%;"></div></div>
+                    <span class="storage-capacity-label">${total} / ${CAPACITY}</span>
+                </div>
             `;
 
-            const helpBtn = statusCard.querySelector('.storage-help-btn');
-            if (helpBtn) {
-                helpBtn.addEventListener('click', (e) => {
+            statusCard.querySelector('.storage-help-btn').addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.showStorageGuidePopup(true);
+            });
+
+            statusCard.querySelectorAll('.storage-chip-x').forEach(btn => {
+                btn.addEventListener('click', (e) => {
                     e.stopPropagation();
-                    this.showStorageGuidePopup(true);
+                    toggleMaterial(btn.getAttribute('data-remove'));
                 });
-            }
+            });
 
             const clearBtn = statusCard.querySelector('.storage-clear-btn');
-            if (clearBtn && !isLocked) {
+            if (clearBtn) {
                 clearBtn.addEventListener('click', () => {
                     if (this.app.soundEngine) this.app.soundEngine.play('ding');
-                    building.storageFilter = null;
-                    renderStatusCard();
-                    renderList(searchInput.value);
-                    if (this.updateDisplay) this.updateDisplay();
+                    // Keep anything drones still need to empty out
+                    building.storageFilters = building.storageFilters.filter(k => storedOf(k) > 0);
+                    refresh();
                 });
             }
         };
@@ -976,94 +1054,77 @@ export class UI {
         const searchBox = document.createElement('div');
         searchBox.className = 'storage-search-box';
         searchBox.innerHTML = `
-            <span class="storage-search-icon" aria-hidden="true">🔍</span>
-            <input type="text" class="storage-search-input" 
-                placeholder="${isLocked ? 'Storage locked while containing items...' : 'Search material to store...'}" 
-                ${isLocked ? 'disabled' : ''} 
-                autocomplete="off" 
+            <span class="storage-search-icon">${this._svgIcon('search', 16)}</span>
+            <input type="text" class="storage-search-input"
+                placeholder="Search materials to add..."
+                autocomplete="off"
                 spellcheck="false"
-                aria-label="Search material to store">
-            <button type="button" class="storage-search-clear" aria-label="Clear search">✕</button>
+                aria-label="Search materials to add">
+            <button type="button" class="storage-search-clear" aria-label="Clear search">${this._svgIcon('close', 14)}</button>
         `;
 
         const searchInput = searchBox.querySelector('.storage-search-input');
         const clearSearchBtn = searchBox.querySelector('.storage-search-clear');
 
-        // 3. Results List
+        // 3. Results List (multi-select)
         const resultsList = document.createElement('div');
         resultsList.className = 'storage-results-list';
         resultsList.setAttribute('role', 'listbox');
+        resultsList.setAttribute('aria-multiselectable', 'true');
 
-        const selectMaterial = (key) => {
-            if (isLocked && building.storageFilter !== key) return;
-            if (this.app.soundEngine) this.app.soundEngine.play('ding');
-            building.storageFilter = key;
+        const refresh = () => {
             renderStatusCard();
             renderList(searchInput.value);
             if (this.updateDisplay) this.updateDisplay();
+        };
+
+        const toggleMaterial = (key) => {
+            if (!key) return;
+            if (isAssigned(key)) {
+                if (storedOf(key) > 0) return; // drones must empty it first
+                building.storageFilters = building.storageFilters.filter(k => k !== key);
+            } else {
+                building.storageFilters = [...building.storageFilters, key];
+            }
+            if (this.app.soundEngine) this.app.soundEngine.play('ding');
+            refresh();
         };
 
         const renderList = (filterQuery = '') => {
             resultsList.innerHTML = '';
             const q = filterQuery.trim().toLowerCase().replace(/\s+/g, '');
 
-            // Unassigned row matches if query is empty or matches keywords
-            const matchesUnassigned = !q || 'unassigned'.includes(q) || 'clear'.includes(q) || 'none'.includes(q) || 'empty'.includes(q);
-            
-            if (matchesUnassigned) {
-                const unassignedRow = document.createElement('div');
-                unassignedRow.className = `storage-item-row ${!building.storageFilter ? 'active' : ''} ${isLocked ? 'disabled' : ''}`;
-                unassignedRow.setAttribute('role', 'option');
-                unassignedRow.setAttribute('aria-selected', !building.storageFilter ? 'true' : 'false');
-                unassignedRow.innerHTML = `
-                    <div class="storage-item-left">
-                        <span class="storage-item-swatch" style="background: rgba(255, 255, 255, 0.15); border-style: dashed;"></span>
-                        <div class="storage-item-meta">
-                            <span class="storage-item-name">Unassigned</span>
-                            <span class="storage-item-category">Accepts No Input</span>
-                        </div>
-                    </div>
-                    <div class="storage-item-right">
-                        ${!building.storageFilter ? '<span class="storage-item-badge">ACTIVE</span>' : ''}
-                    </div>
-                `;
-                unassignedRow.addEventListener('click', () => {
-                    selectMaterial(null);
-                });
-                resultsList.appendChild(unassignedRow);
-            }
-
-            // Filter materials
             let matchCount = 0;
             for (const item of itemsMeta) {
                 const cleanName = item.name.toLowerCase().replace(/\s+/g, '');
                 const cleanKey = item.key.toLowerCase();
                 const cleanCat = item.category.toLowerCase().replace(/\s+/g, '');
                 const aliases = item.aliases || [];
-                
-                const matches = !q || 
-                    cleanName.includes(q) || 
-                    cleanKey.includes(q) || 
-                    cleanCat.includes(q) || 
+
+                const matches = !q ||
+                    cleanName.includes(q) ||
+                    cleanKey.includes(q) ||
+                    cleanCat.includes(q) ||
                     aliases.some(a => a.toLowerCase().includes(q));
 
                 if (!matches) continue;
                 matchCount++;
 
-                const isCurrent = building.storageFilter === item.key;
-                const isRowDisabled = isLocked && !isCurrent;
+                const selected = isAssigned(item.key);
+                const stored = storedOf(item.key);
+                const locked = selected && stored > 0;
                 const invCount = Math.floor(this.logic.inventory[item.key] || 0);
 
                 const row = document.createElement('div');
-                row.className = `storage-item-row ${isCurrent ? 'active' : ''} ${isRowDisabled ? 'disabled' : ''}`;
+                row.className = `storage-item-row ${selected ? 'active' : ''} ${locked ? 'locked' : ''}`;
                 row.setAttribute('role', 'option');
-                row.setAttribute('aria-selected', isCurrent ? 'true' : 'false');
-                if (isRowDisabled) {
-                    row.title = 'Storage box is locked until emptied';
-                }
+                row.setAttribute('aria-selected', selected ? 'true' : 'false');
+                row.tabIndex = 0;
+                if (locked) row.title = `${stored} in this box. Drones must empty it before it can be removed.`;
 
                 row.innerHTML = `
                     <div class="storage-item-left">
+                        <span class="storage-item-check">${selected ? this._svgIcon(locked ? 'lock' : 'check', 13) : ''}</span>
                         <span class="storage-item-swatch" style="background: ${item.color};"></span>
                         <div class="storage-item-meta">
                             <span class="storage-item-name">${item.name}</span>
@@ -1071,20 +1132,24 @@ export class UI {
                         </div>
                     </div>
                     <div class="storage-item-right">
-                        <span class="storage-item-inv" title="Amount in personal inventory">Inv: ${invCount}</span>
-                        ${isCurrent ? '<span class="storage-item-badge">ASSIGNED</span>' : ''}
+                        ${stored > 0 ? `<span class="storage-item-stored" title="Stored in this box">${stored} here</span>` : ''}
+                        <span class="storage-item-inv" title="Total across your factory">${invCount}</span>
                     </div>
                 `;
 
-                row.addEventListener('click', () => {
-                    if (isRowDisabled) return;
-                    selectMaterial(item.key);
+                const activate = () => toggleMaterial(item.key);
+                row.addEventListener('click', activate);
+                row.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        activate();
+                    }
                 });
 
                 resultsList.appendChild(row);
             }
 
-            if (matchCount === 0 && !matchesUnassigned) {
+            if (matchCount === 0) {
                 const empty = document.createElement('div');
                 empty.className = 'storage-empty-state';
                 empty.textContent = `No materials match "${filterQuery}"`;
@@ -1101,7 +1166,7 @@ export class UI {
         searchInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();
-                const firstRow = resultsList.querySelector('.storage-item-row:not(.disabled)');
+                const firstRow = resultsList.querySelector('.storage-item-row:not(.locked)');
                 if (firstRow) firstRow.click();
             } else if (e.key === 'Escape') {
                 searchInput.value = '';
@@ -1126,7 +1191,7 @@ export class UI {
         configWrapper.appendChild(resultsList);
         container.appendChild(configWrapper);
 
-        if (!isLocked && !window.isMobile && !document.body.classList.contains('mobile-mode')) {
+        if (!window.isMobile && !document.body.classList.contains('mobile-mode')) {
             setTimeout(() => searchInput.focus(), 60);
         }
     }
@@ -1286,10 +1351,13 @@ export class UI {
             const key = getValidKey(inputField.value);
             inputField.dataset.currentKey = key || '';
             if (key) {
-                const rate = this.logic.phoneExchangeRates[key];
-                const reqAmount = Math.ceil(1 / rate);
+                const effRate = this.logic.getEffectiveExchangeRate(key);
+                const reqAmount = Math.max(1, Math.ceil(1 / effRate));
                 const currentAmount = Math.floor(this.logic.inventory[key] || 0);
-                infoDiv.innerHTML = `<span style="color: #fff;">1 Phone = ${reqAmount} items.</span> <span style="color: #5f5; margin-left: 10px;">You have: ${currentAmount}</span>`;
+                const rateLabel = effRate >= 1
+                    ? `1 item = ${+effRate.toFixed(1)} 📱`
+                    : `1 Phone = ${reqAmount} items`;
+                infoDiv.innerHTML = `<span style="color: #fff;">${rateLabel}.</span> <span style="color: #5f5; margin-left: 10px;">You have: ${currentAmount}</span>`;
                 burnBtn.disabled = isQueueFull ? true : false;
             } else {
                 infoDiv.innerHTML = '';
@@ -1302,8 +1370,8 @@ export class UI {
             const key = getValidKey(inputField.value);
             if (key) {
                 if (this.app.soundEngine) this.app.soundEngine.play('ding');
-                const rate = this.logic.phoneExchangeRates[key];
-                const reqAmount = Math.ceil(1 / rate);
+                const effRate = this.logic.getEffectiveExchangeRate(key);
+                const reqAmount = Math.max(1, Math.ceil(1 / effRate));
                 const mult = parseInt(amountField.value) || 1;
                 
                 const success = this.logic.startBurn(this.selectedBuilding.uuid, key, reqAmount * mult, mult);
@@ -1434,18 +1502,9 @@ export class UI {
 
     updateDisplay() {
         // Determine active quest demands map for integrated inventory rows
-        let questDemands = {};
-        let questTitle = "All Demands Complete";
-        if (this.logic.currentQuest === 1) {
-            questTitle = "Unlock Constructor";
-            questDemands = { ironIngot: 100, copperIngot: 100 };
-        } else if (this.logic.currentQuest === 2) {
-            questTitle = "Unlock Big Constructor";
-            questDemands = { ironPlate: 25, ironRod: 25 };
-        } else if (this.logic.currentQuest === 3) {
-            questTitle = "Deliver Panels";
-            questDemands = { panel: 15 };
-        }
+        const activeQuestDef = this.logic.getCurrentQuestDef();
+        let questDemands = activeQuestDef ? activeQuestDef.reqs : {};
+        let questTitle = activeQuestDef ? activeQuestDef.title : "All Demands Complete — Rebirth Ready!";
         const isMobileView = window.isMobile || document.body.classList.contains('mobile-mode');
         let metDemandsCount = 0;
         const totalDemandsCount = Object.keys(questDemands).length;
@@ -1594,24 +1653,12 @@ export class UI {
                 this.elGoalReqDiv.innerHTML = '';
                 this._goalBars = [];
                 
+                this.elGoalSubtitle.textContent = questTitle;
                 let barsConfig = [];
-                if (this.logic.currentQuest === 1) {
-                    this.elGoalSubtitle.textContent = "Unlock Constructor";
-                    barsConfig = [
-                        { key: 'ironIngot', label: 'Iron Ingots', max: 100 },
-                        { key: 'copperIngot', label: 'Copper Ingots', max: 100 }
-                    ];
-                } else if (this.logic.currentQuest === 2) {
-                    this.elGoalSubtitle.textContent = "Unlock Big Constructor";
-                    barsConfig = [
-                        { key: 'ironPlate', label: 'Iron Plates', max: 25 },
-                        { key: 'ironRod', label: 'Iron Rods', max: 25 }
-                    ];
-                } else if (this.logic.currentQuest === 3) {
-                    this.elGoalSubtitle.textContent = "Deliver Panels";
-                    barsConfig = [
-                        { key: 'panel', label: 'Panels', max: 15 }
-                    ];
+                if (activeQuestDef && activeQuestDef.reqs) {
+                    for (const [k, max] of Object.entries(activeQuestDef.reqs)) {
+                        barsConfig.push({ key: k, label: getItemDisplayName(k), max });
+                    }
                 }
                 
                 for (const cfg of barsConfig) {
@@ -1671,8 +1718,9 @@ export class UI {
                 }
                 if (this.elRecipeProgressBar) this.elRecipeProgressBar.style.width = percent + '%';
             } else if (this.selectedBuilding.type === 'storage') {
+                const storageCap = this.logic.getStorageCap();
                 const count = this.selectedBuilding.inventoryCount || 0;
-                const percent = Math.min(100, Math.max(0, (count / 2048) * 100));
+                const percent = Math.min(100, Math.max(0, (count / storageCap) * 100));
                 if (this.elRecipeProgressBar) this.elRecipeProgressBar.style.width = percent + '%';
             } else {
                 if (this.elRecipeProgressBar) this.elRecipeProgressBar.style.width = '0%';
@@ -1682,18 +1730,29 @@ export class UI {
                 const bld = this.selectedBuilding;
                 let html = '';
                 if (bld.type === 'storage') {
+                    this.logic.normalizeStorage(bld);
+                    const storageCap = this.logic.getStorageCap();
                     const count = bld.inventoryCount || 0;
-                    const filterName = bld.storageFilter ? getItemDisplayName(bld.storageFilter) : 'Unassigned';
-                    const fillPct = Math.min(100, ((count / 2048) * 100)).toFixed(1);
-                    html = `<div style="background: rgba(46, 204, 113, 0.12); border-left: 3px solid #2ecc71; padding: 6px 10px; display: flex; justify-content: space-between; align-items: center;">
-                        <div>
-                            <strong style="color:#2ecc71; font-size:0.85em; text-transform:uppercase; letter-spacing:1px;">Stored Resource</strong><br>
-                            <span style="color:#fff; font-weight:bold;">${filterName}</span>
+                    const fillPct = Math.min(100, ((count / storageCap) * 100)).toFixed(1);
+                    const inv = bld.storageInventory || bld.storedItems || {};
+                    const items = Object.entries(inv)
+                        .filter(([k, v]) => v > 0)
+                        .map(([k, v]) => `<span style="color:#2ecc71;">${getItemDisplayName(k)}:</span> <span style="font-family:'Courier New',monospace; font-weight:bold; color:#fff;">${Math.floor(v)}</span>`);
+                    
+                    const breakdown = items.length > 0 ? items.join(' | ') : '<span style="color:#888;">Empty</span>';
+                    const filters = bld.storageFilters || (bld.storageFilter ? [bld.storageFilter] : []);
+                    const filterText = filters.length === 0 ? 'Accepting: None' : `Accepting (${filters.length}): ${filters.map(f => getItemDisplayName(f)).join(', ')}`;
+                    
+                    html = `<div style="background: rgba(46, 204, 113, 0.12); border-left: 3px solid #2ecc71; padding: 6px 10px; display: flex; flex-direction: column; gap: 4px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                            <strong style="color:#2ecc71; font-size:0.82em; text-transform:uppercase; letter-spacing:0.5px;">Storage Capacity</strong>
+                            <div>
+                                <span style="font-family:'Courier New',monospace; font-weight:bold; color:#2ecc71; font-size:1.1em;">${count}</span>
+                                <span style="color:#888; font-size:0.85em;"> / ${storageCap} (${fillPct}%)</span>
+                            </div>
                         </div>
-                        <div style="text-align: right;">
-                            <span style="font-family:'Courier New',monospace; font-weight:bold; color:#2ecc71; font-size:1.15em;">${count}</span>
-                            <span style="color:#888; font-size:0.85em;"> / 2048 (${fillPct}%)</span>
-                        </div>
+                        <div style="font-size: 0.82rem; color: #ddd;">${breakdown}</div>
+                        <div style="font-size: 0.72rem; color: #aaa; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">${filterText}</div>
                     </div>`;
                 } else {
                     let inParts = [];
@@ -1727,6 +1786,104 @@ export class UI {
         }
         
         this.updateLeighHighProgress();
+        this.updateTechTreeLiveValues();
+    }
+
+    renderTechTree() {
+        const contentEl = document.getElementById('tech-tree-content');
+        if (!contentEl) return;
+
+        const rowsHtml = TECH_TREE.map(node => {
+            const isDone = this.logic.hasTech(node.id);
+            const prereqsMet = (node.prereqs || []).every(p => this.logic.hasTech(p));
+            const canAfford = (this.logic.inventory.confiscatedPhones || 0) >= node.costPhones;
+            const isAvailable = !isDone && prereqsMet;
+
+            let btnText = `${node.costPhones} PHONES`;
+            if (isDone) btnText = 'UNLOCKED';
+            else if (!prereqsMet) btnText = 'LOCKED';
+
+            const stateClass = isDone ? 'researched' : (isAvailable ? (canAfford ? 'available' : 'unaffordable') : 'locked');
+
+            return `
+                <div class="tt-row ${stateClass}" data-tech-card="${node.id}">
+                    <div class="tt-row-info">
+                        <div class="tt-row-name">${node.name}</div>
+                        <div class="tt-row-desc">${node.desc}</div>
+                    </div>
+                    <button type="button" class="tool-btn tt-buy-btn ${isDone ? 'done' : (isAvailable && canAfford ? 'ready' : '')}"
+                        data-tech-unlock="${node.id}" ${(!isAvailable || !canAfford || isDone) ? 'disabled' : ''}>
+                        ${btnText}
+                    </button>
+                </div>
+            `;
+        }).join('');
+
+        const curRebirths = this.logic.rebirthCount || 0;
+        const canRebirth = this.logic.canRebirth();
+        const multPct = Math.round((1 + curRebirths * 0.5) * 100);
+
+        contentEl.innerHTML = `
+            <div class="tt-list">
+                ${rowsHtml}
+            </div>
+            <div class="tt-rebirth-bar ${canRebirth ? 'ready' : ''}">
+                <div class="tt-row-info">
+                    <div class="tt-row-name">Rebirth (Current: ${curRebirths} &bull; ${multPct}% Speed &amp; Value)</div>
+                    <div class="tt-row-desc">Reset map &amp; tech for permanent +50% speed, +50% phone yield &amp; unlocked constructors.</div>
+                </div>
+                <button type="button" id="btn-execute-rebirth" class="tool-btn tt-buy-btn ${canRebirth ? 'ready' : ''}" ${!canRebirth ? 'disabled' : ''}>
+                    ${canRebirth ? 'REBIRTH' : 'LOCKED'}
+                </button>
+            </div>
+        `;
+
+        contentEl.querySelectorAll('[data-tech-unlock]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const techId = btn.getAttribute('data-tech-unlock');
+                if (this.logic.unlockTech(techId)) {
+                    const tech = TECH_TREE.find(t => t.id === techId);
+                    this.showNotification(`Unlocked ${tech ? tech.name : techId}`);
+                    this.renderTechTree();
+                    this.updateDisplay();
+                    if (this.app.saveManager && this.app.scene && this.app.scene.gridSystem) {
+                        this.app.saveManager.saveGame(this.app.scene.gridSystem.mapSize, this.logic.inventory.confiscatedPhones);
+                    }
+                }
+            });
+        });
+
+        const rebirthBtn = contentEl.querySelector('#btn-execute-rebirth');
+        if (rebirthBtn) {
+            rebirthBtn.addEventListener('click', () => {
+                if (!this.logic.canRebirth()) return;
+                const ok = window.confirm(`Rebirth to Tier ${curRebirths + 1}?\n\nResets your map and tech tree in exchange for permanent +50% speed, +50% phone value, and unlocked Constructors.`);
+                if (ok && this.app.triggerRebirth) {
+                    this.app.triggerRebirth();
+                }
+            });
+        }
+    }
+
+    updateTechTreeLiveValues() {
+        const techPage = document.getElementById('tech-tree-page');
+        if (!techPage || !techPage.classList.contains('active')) return;
+
+        techPage.querySelectorAll('[data-tech-unlock]').forEach(btn => {
+            const techId = btn.getAttribute('data-tech-unlock');
+            if (this.logic.hasTech(techId)) return;
+            const canUnlock = this.logic.canUnlockTech(techId);
+            btn.disabled = !canUnlock;
+            btn.classList.toggle('ready', canUnlock);
+        });
+
+        const rebirthBtn = techPage.querySelector('#btn-execute-rebirth');
+        if (rebirthBtn) {
+            const canRebirth = this.logic.canRebirth();
+            rebirthBtn.disabled = !canRebirth;
+            rebirthBtn.classList.toggle('ready', canRebirth);
+            rebirthBtn.textContent = canRebirth ? 'REBIRTH' : 'LOCKED';
+        }
     }
 
     updateLeighHighProgress() {
@@ -1766,10 +1923,13 @@ export class UI {
             if (inputField && infoDiv) {
                 const key = inputField.dataset.currentKey;
                 if (key) {
-                    const rate = this.logic.phoneExchangeRates[key];
-                    const reqAmount = Math.ceil(1 / rate);
+                    const effRate = this.logic.getEffectiveExchangeRate(key);
+                    const reqAmount = Math.max(1, Math.ceil(1 / effRate));
                     const currentAmount = Math.floor(this.logic.inventory[key] || 0);
-                    infoDiv.innerHTML = `<span style="color: #fff;">1 Phone = ${reqAmount} items.</span> <span style="color: #5f5; margin-left: 10px;">You have: ${currentAmount}</span>`;
+                    const rateLabel = effRate >= 1
+                        ? `1 item = ${+effRate.toFixed(1)} 📱`
+                        : `1 Phone = ${reqAmount} items`;
+                    infoDiv.innerHTML = `<span style="color: #fff;">${rateLabel}.</span> <span style="color: #5f5; margin-left: 10px;">You have: ${currentAmount}</span>`;
                 }
             }
 

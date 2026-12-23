@@ -11,8 +11,8 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Rajdhani:wght@500;700&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=3.2.21">
-    <link rel="stylesheet" href="mobile.css?v=3.2.21">
+    <link rel="stylesheet" href="style.css?v=3.2.27">
+    <link rel="stylesheet" href="mobile.css?v=3.2.27">
 
     <!-- Import map for Three.js and LiquidGlass so we can use modern ES imports without a bundler -->
     <script type="importmap">
@@ -20,7 +20,7 @@
         "imports": {
             "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
             "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
-            "liquidglass": "./lib-liquidglass/dist/index.js?v=3.2.21"
+            "liquidglass": "./lib-liquidglass/dist/index.js?v=3.2.27"
         }
     }
     </script>
@@ -223,6 +223,41 @@
                     <span class="resource-name">Panel</span>
                     <span class="resource-value" id="res-panel">0</span>
                 </div>
+                <div class="resource-item">
+                    <span class="resource-icon" style="background: #f1c40f;"></span>
+                    <span class="resource-name">Gold Ingot</span>
+                    <span class="resource-value" id="res-goldIngot">0</span>
+                </div>
+                <div class="resource-item">
+                    <span class="resource-icon" style="background: #7f8c8d;"></span>
+                    <span class="resource-name">Steel Gear</span>
+                    <span class="resource-value" id="res-gears">0</span>
+                </div>
+                <div class="resource-item">
+                    <span class="resource-icon" style="background: #00d2d3;"></span>
+                    <span class="resource-name">Bio-Coolant</span>
+                    <span class="resource-value" id="res-biofuel">0</span>
+                </div>
+                <div class="resource-item">
+                    <span class="resource-icon" style="background: #2ecc71;"></span>
+                    <span class="resource-name">Circuit Board</span>
+                    <span class="resource-value" id="res-circuitBoard">0</span>
+                </div>
+                <div class="resource-item">
+                    <span class="resource-icon" style="background: #e84393;"></span>
+                    <span class="resource-name">Heavy Chassis</span>
+                    <span class="resource-value" id="res-chassis">0</span>
+                </div>
+                <div class="resource-item">
+                    <span class="resource-icon" style="background: #00a8ff;"></span>
+                    <span class="resource-name">Supercomputer</span>
+                    <span class="resource-value" id="res-computer">0</span>
+                </div>
+                <div class="resource-item">
+                    <span class="resource-icon" style="background: #a29bfe;"></span>
+                    <span class="resource-name">Quantum Core</span>
+                    <span class="resource-value" id="res-quantumCore">0</span>
+                </div>
 
                 <h2 class="mobile-only" style="margin-top: 10px; grid-column: 1 / -1;">Special Items</h2>
                 <div class="resource-item mobile-only" id="inv-phones-row">
@@ -233,17 +268,15 @@
             </div> <!-- Close inventory-content -->
         </div>
 
-        <!-- Tech Tree Page (Hidden by default) -->
+        <!-- Tech Tree & Rebirth Page (Hidden by default) -->
         <div id="tech-tree-page" class="glass-panel tech-tree-container">
             <div class="drag-handle"></div>
             <div class="tech-tree-header">
-                <h2>Tech Tree <span
-                        style="font-size: 0.5em; color: var(--text-primary); opacity: 0.5; vertical-align: middle;">v3.2</span>
-                </h2>
+                <h2>Tech Tree</h2>
+                <button type="button" id="close-tech-tree-btn" class="tt-close-btn" aria-label="Close Tech Tree">✖</button>
             </div>
-            <div class="tech-tree-content">
-                <!-- Tech tree content will be populated here later -->
-                [ Tech Tree Content Placeholder ]
+            <div class="tech-tree-content" id="tech-tree-content">
+                <!-- Populated by UI.js -->
             </div>
         </div>
 
@@ -252,7 +285,7 @@
             style="display: none; position: absolute; z-index: 1000; left: 5vw; top: 10vh; width: 90vw; max-width: 450px; max-height: 82vh; background: rgba(20, 20, 20, 0.98); box-shadow: 0 20px 50px rgba(0,0,0,0.9), inset 0 0 0 2px #333; border: 2px solid #e67e22; border-radius: 0; overflow-x: hidden; overflow-y: auto; padding: 0;">
 
             <div
-                style="background: repeating-linear-gradient(45deg, #1a1a1a, #1a1a1a 10px, #2a2a2a 10px, #2a2a2a 20px); border-bottom: 2px solid #e67e22; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 4px 10px rgba(0,0,0,0.5);">
+                style="background: repeating-linear-gradient(45deg, #1a1a1a, #1a1a1a 10px, #2a2a2a 10px, #2a2a2a 20px); border-bottom: 2px solid #e67e22; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 4px 10px rgba(0,0,0,0.5);">
                 <h2 id="recipe-machine-title"
                     style="margin: 0; font-size: 1.5em; font-weight: 900; color: #e67e22; text-transform: uppercase; letter-spacing: 2px; text-shadow: 2px 2px 0 #000;">
                     Machine</h2>
@@ -260,13 +293,13 @@
                     style="background: #c0392b; border: 2px solid #000; color: white; cursor: pointer; font-size: 1.2em; border-radius: 0; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; transition: all 0.2s ease; box-shadow: inset 0 0 5px rgba(0,0,0,0.5), 0 2px 5px rgba(0,0,0,0.5);">✖</button>
             </div>
 
-            <div style="padding: 25px;">
+            <div style="padding: 16px;">
                 <div id="recipe-list" style="display: flex; flex-direction: column; gap: 10px;">
                     <!-- Populated by JS -->
                 </div>
 
                 <div id="recipe-info"
-                    style="margin-top: 25px; font-size: 1em; min-height: 50px; color: #00ff00; background: #050505; padding: 15px; border-radius: 0; border: 2px inset #333; line-height: 1.6; font-family: 'Courier New', monospace; box-shadow: inset 0 0 15px rgba(0, 255, 0, 0.1);">
+                    style="margin-top: 14px; font-size: 1em; min-height: 50px; color: #00ff00; background: #050505; padding: 15px; border-radius: 0; border: 2px inset #333; line-height: 1.6; font-family: 'Courier New', monospace; box-shadow: inset 0 0 15px rgba(0, 255, 0, 0.1);">
                     <!-- Hover info goes here -->
                 </div>
 
@@ -430,7 +463,7 @@
     </div>
 
     <!-- Main Game Logic -->
-    <script type="module" src="src/main.js?v=3.2.21"></script>
+    <script type="module" src="src/main.js?v=3.2.27"></script>
 </body>
 
 </html>

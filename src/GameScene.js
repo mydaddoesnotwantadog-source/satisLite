@@ -110,7 +110,7 @@ export class GameScene {
         window.addEventListener('resize', this.onWindowResize.bind(this));
     }
 
-    initGameScene(mapSize = 50) {
+    initGameScene(mapSize = 50, skipLogicReset = false) {
         if (!this.gridSystem) {
             // Clear intro stuff
             for (const child of [...this.scene.children]) {
@@ -124,8 +124,18 @@ export class GameScene {
             this.gridSystem.dispose();
             
             if (this.placementSystem) {
-                if (this.placementSystem.buildingsGroup) {
-                    this.scene.remove(this.placementSystem.buildingsGroup);
+                if (typeof this.placementSystem.dispose === 'function') {
+                    this.placementSystem.dispose();
+                } else {
+                    if (this.placementSystem.buildingsGroup) {
+                        this.scene.remove(this.placementSystem.buildingsGroup);
+                    }
+                    if (this.placementSystem.droneMesh) {
+                        this.scene.remove(this.placementSystem.droneMesh);
+                    }
+                    if (this.placementSystem.ghostMesh) {
+                        this.scene.remove(this.placementSystem.ghostMesh);
+                    }
                 }
                 for (const child of [...this.scene.children]) {
                     if (child.userData && child.userData.isBuilding) {
@@ -143,7 +153,9 @@ export class GameScene {
         if (!this.logic) {
             this.logic = new GameLogic(this.soundEngine);
         } else {
-            this.logic.reset();
+            if (!skipLogicReset) {
+                this.logic.reset();
+            }
             this.logic.soundEngine = this.soundEngine;
         }
         

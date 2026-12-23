@@ -1,9 +1,9 @@
-import { GameScene } from './GameScene.js?v=3.2.21';
-import { UI } from './UI.js?v=3.2.21';
-import { GameLogic } from './GameLogic.js?v=3.2.21';
-import { SaveManager } from './SaveManager.js?v=3.2.21';
-import { MobileInputManager } from './MobileInputManager.js?v=3.2.21';
-import { GlassManager } from './GlassManager.js?v=3.2.21';
+import { GameScene } from './GameScene.js?v=3.2.27';
+import { UI } from './UI.js?v=3.2.27';
+import { GameLogic } from './GameLogic.js?v=3.2.27';
+import { SaveManager } from './SaveManager.js?v=3.2.27';
+import { MobileInputManager } from './MobileInputManager.js?v=3.2.27';
+import { GlassManager } from './GlassManager.js?v=3.2.27';
 
 class GameApp {
     constructor() {
@@ -86,8 +86,13 @@ class GameApp {
         
         if (this.scene.triggerRocketLaunch) {
             this.scene.triggerRocketLaunch(consumed, () => {
+                const prevQuestDef = this.logic.getCurrentQuestDef();
                 this.logic.advanceQuest();
                 this.isLaunchingRockets = false;
+                if (prevQuestDef && prevQuestDef.rewardPhones) {
+                    this.ui.showNotification(`Quest Complete — +${prevQuestDef.rewardPhones} Bonus Phones awarded!`);
+                }
+                this.ui.populateMachineSubmenu();
                 this.ui.updateDisplay();
                 if (this.scene.gridSystem) {
                     this.saveManager.saveGame(this.scene.gridSystem.mapSize, this.logic.inventory.confiscatedPhones);
@@ -97,11 +102,31 @@ class GameApp {
             // Fallback if not implemented
             this.logic.advanceQuest();
             this.isLaunchingRockets = false;
+            this.ui.populateMachineSubmenu();
             this.ui.updateDisplay();
             if (this.scene.gridSystem) {
                 this.saveManager.saveGame(this.scene.gridSystem.mapSize, this.logic.inventory.confiscatedPhones);
             }
         }
+    }
+
+    triggerRebirth() {
+        if (!this.logic.canRebirth()) return false;
+        const newCount = this.logic.performRebirth();
+        if (newCount <= 0) return false;
+
+        const mapSize = (this.scene && this.scene.gridSystem) ? this.scene.gridSystem.mapSize : 50;
+        this.scene.initGameScene(mapSize, true);
+        this.saveManager.gridSystem = this.scene.gridSystem;
+        this.ui.closeRecipeUI();
+        this.ui.closeLeighHighUI();
+        this.ui._lastGoalQuest = null;
+        this.ui.populateMachineSubmenu();
+        this.ui.renderTechTree();
+        this.ui.updateDisplay();
+        this.saveManager.saveGame(mapSize, this.logic.inventory.confiscatedPhones);
+        this.ui.showNotification(`Rebirth ${newCount} Active — +50% global speed & value!`);
+        return true;
     }
     
     setupTitleScreen() {
@@ -132,6 +157,7 @@ class GameApp {
         
         btnDeleteSave.addEventListener('click', () => {
             this.saveManager.deleteSave();
+            this.logic.reset(false);
             saveSection.style.display = 'none';
             newGameSection.style.display = 'flex';
             document.getElementById('title-subtitle').innerText = "A BIG THUNE ADVENTURE";
@@ -139,9 +165,9 @@ class GameApp {
         });
         
         const difficultyMap = {
-            'easy': 500,
-            'medium': 250,
-            'hard': 100
+            'easy': 600,
+            'medium': 350,
+            'hard': 175
         };
         
         let selectedMapSize = 50;
@@ -194,9 +220,12 @@ class GameApp {
         btnStart.addEventListener('click', () => {
             // Initialize game scene with selected map size
             this.scene.initGameScene(selectedMapSize);
+            this.saveManager.gridSystem = this.scene.gridSystem;
             
-            // Set starting phones
-            this.logic.inventory.confiscatedPhones = difficultyMap[selectedDifficulty];
+            // Set starting phones (plus any rebirth bonus)
+            this.logic.inventory.confiscatedPhones = difficultyMap[selectedDifficulty] + this.logic.getStartingPhonesBonus();
+            this.ui.populateMachineSubmenu();
+            this.ui.renderTechTree();
             this.ui.updateDisplay(); // initial render
             
             doZoomTransition();
@@ -206,9 +235,12 @@ class GameApp {
             const data = JSON.parse(localStorage.getItem('satislite_save'));
             if (data) {
                 this.scene.initGameScene(data.mapSize || 50);
+                this.saveManager.gridSystem = this.scene.gridSystem;
                 this.ui.updateDisplay();
                 doZoomTransition(() => {
                     this.saveManager.loadGame(this.scene.placementSystem, () => {
+                        this.ui.populateMachineSubmenu();
+                        this.ui.renderTechTree();
                         this.ui.updateDisplay();
                         this.revealMainUi();
                     });

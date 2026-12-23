@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { buildBuildingVisuals } from './BuildingModels.js';
-import { RESOURCES } from './Config.js';
+import { RESOURCES, getItemDisplayName } from './Config.js';
 
 export class PlacementSystem {
     constructor(scene, camera, domElement, gridSystem, gameLogic, ui, fxSystem, soundEngine) {
@@ -187,21 +187,21 @@ export class PlacementSystem {
 
     bindEvents() {
         this._lastMouseEvent = null;
-        
-        window.addEventListener('mousemove', (e) => {
+
+        this._onWindowMouseMove = (e) => {
             if (window.isMobile) return;
             this.onMouseMove(e);
             this._lastMouseEvent = e;
-        });
-        
-        this.domElement.addEventListener('mousemove', (e) => {
+        };
+
+        this._onDomMouseMove = (e) => {
             if (!window.isMobile) {
                 this.updateGhost();
                 this.updateTooltip(e);
             }
-        });
-        
-        this.domElement.addEventListener('mousedown', (e) => {
+        };
+
+        this._onDomMouseDown = (e) => {
             if (window.isMobile) return;
             
             if (e.button === 0) { // Left click
@@ -213,9 +213,9 @@ export class PlacementSystem {
                     this.tryPlaceBuilding();
                 }
             }
-        });
+        };
 
-        this.domElement.addEventListener('dblclick', (e) => {
+        this._onDomDblClick = (e) => {
             if (e.button === 0) {
                 this.raycaster.setFromCamera(this.mouse, this.camera);
                 const intersects = this.raycaster.intersectObjects(this.buildingsGroup.children, true);
@@ -226,14 +226,63 @@ export class PlacementSystem {
                     if (selBtn && !selBtn.classList.contains('active')) selBtn.click();
                 }
             }
-        });
+        };
 
-        window.addEventListener('keydown', (e) => {
+        this._onKeyDown = (e) => {
+            if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
             if (e.key.toLowerCase() === 'r' && this.ui.activeTool !== 'select') {
                 this.ghostRotation = (this.ghostRotation === 0) ? Math.PI / 2 : 0;
                 this.updateGhost();
             }
-        });
+        };
+        
+        window.addEventListener('mousemove', this._onWindowMouseMove);
+        this.domElement.addEventListener('mousemove', this._onDomMouseMove);
+        this.domElement.addEventListener('mousedown', this._onDomMouseDown);
+        this.domElement.addEventListener('dblclick', this._onDomDblClick);
+        window.addEventListener('keydown', this._onKeyDown);
+    }
+
+    dispose() {
+        if (this._onWindowMouseMove) {
+            window.removeEventListener('mousemove', this._onWindowMouseMove);
+            this._onWindowMouseMove = null;
+        }
+        if (this._onDomMouseMove) {
+            this.domElement.removeEventListener('mousemove', this._onDomMouseMove);
+            this._onDomMouseMove = null;
+        }
+        if (this._onDomMouseDown) {
+            this.domElement.removeEventListener('mousedown', this._onDomMouseDown);
+            this._onDomMouseDown = null;
+        }
+        if (this._onDomDblClick) {
+            this.domElement.removeEventListener('dblclick', this._onDomDblClick);
+            this._onDomDblClick = null;
+        }
+        if (this._onKeyDown) {
+            window.removeEventListener('keydown', this._onKeyDown);
+            this._onKeyDown = null;
+        }
+
+        if (this.buildingsGroup) this.scene.remove(this.buildingsGroup);
+        if (this.droneMesh) {
+            this.scene.remove(this.droneMesh);
+            if (this.droneMesh.geometry) this.droneMesh.geometry.dispose();
+            if (this.droneMesh.material) this.droneMesh.material.dispose();
+        }
+        if (this.ghostMesh) this.scene.remove(this.ghostMesh);
+
+        if (this.ghostGeometries) {
+            for (const geo of Object.values(this.ghostGeometries)) {
+                if (geo && geo.dispose) geo.dispose();
+            }
+        }
+        if (this.ghostMatValid) this.ghostMatValid.dispose();
+        if (this.ghostMatInvalid) this.ghostMatInvalid.dispose();
+        if (this.buildingMat) this.buildingMat.dispose();
+        if (this.buildingSelectMat) this.buildingSelectMat.dispose();
+        if (this.buildingDeleteMat) this.buildingDeleteMat.dispose();
     }
 
     executeTap() {
@@ -479,13 +528,14 @@ export class PlacementSystem {
                     nameEl.textContent = 'Miner';
                     const iconColor = RESOURCES[bld.type] ? RESOURCES[bld.type].hex : '#fff';
                     const outBuffer = bld.outputBuffer[bld.type] || 0;
-                    detailsEl.innerHTML = `Extracting: <strong style="color:${iconColor}">${typeName}</strong><br>Buffer: <strong>${outBuffer} / 50</strong>`;
+                    const bufCap = this.gameLogic.getMachineBufferCap();
+                    detailsEl.innerHTML = `Extracting: <strong style="color:${iconColor}">${typeName}</strong><br>Buffer: <strong>${outBuffer} / ${bufCap}</strong>`;
                     
                     const level = bld.nodeLevel || 1;
                     const baseRate = this.gameLogic.baseRates[bld.type] || 1;
-                    const actualRate = baseRate * level;
+                    const actualRate = +(baseRate * level * this.gameLogic.getMiningSpeedMultiplier()).toFixed(2);
                     
-                    const pct = bld.isWorking ? Math.min(100, (bld.progress / 1.0) * 100) : 0;
+                    const pct = bld.isWorking ? Math.min(100, (bld.progress / (bld.cycleTime || 1.0)) * 100) : 0;
                     progressBar.style.width = pct + '%';
                     progressBar.style.background = iconColor;
                     
@@ -494,7 +544,7 @@ export class PlacementSystem {
                 } else if (bld.type === 'school') {
                     nameEl.textContent = 'Leigh High School';
                     if (bld.activeBurn) {
-                        const pct = Math.min(100, (bld.burnProgress / bld.burnDuration) * 100);
+                        const pct = Math.min(100, (bld.activeBurn.progress / bld.activeBurn.duration) * 100);
                         progressBar.style.width = pct + '%';
                         progressBar.style.background = '#ffd700';
                         detailsEl.innerHTML = 'Status: <strong style="color:#ffd700">Educating...</strong>';
@@ -508,12 +558,16 @@ export class PlacementSystem {
                     }
                 } else if (bld.type === 'storage') {
                     nameEl.textContent = 'Storage Box';
-                    const filterName = bld.storageFilter ? bld.storageFilter : 'Any (Auto)';
-                    detailsEl.innerHTML = `Filter: <strong>${filterName}</strong><br>Inventory: <strong>${bld.inventoryCount || 0} / 2048</strong>`;
-                    const pct = Math.min(100, ((bld.inventoryCount || 0) / 2048) * 100);
+                    const storageCap = this.gameLogic.getStorageCap();
+                    const filters = (bld.storageFilters && bld.storageFilters.length > 0) ? bld.storageFilters : (bld.storageFilter ? [bld.storageFilter] : []);
+                    const filterNames = filters.length > 0
+                        ? filters.map(f => getItemDisplayName(f)).join(', ')
+                        : 'Unassigned';
+                    detailsEl.innerHTML = `Filters: <strong>${filterNames}</strong><br>Inventory: <strong>${bld.inventoryCount || 0} / ${storageCap}</strong>`;
+                    const pct = Math.min(100, ((bld.inventoryCount || 0) / storageCap) * 100);
                     progressBar.style.width = pct + '%';
                     progressBar.style.background = '#3498db';
-                    rateEl.textContent = 'Storing';
+                    rateEl.textContent = `Storing (${filters.length})`;
                     rateEl.style.color = '#3498db';
                 } else {
                     const mac = this.gameLogic.otherBuildings.find(m => m.id === bld.type);
@@ -521,9 +575,10 @@ export class PlacementSystem {
                     
                     if (bld.activeRecipe) {
                         const recipe = this.gameLogic.recipes[bld.activeRecipe];
+                        const bufCap = this.gameLogic.getMachineBufferCap();
                         let stallText = "";
                         let outSpace = true;
-                        for (const [k, v] of Object.entries(recipe.outputs)) if ((bld.outputBuffer[k] || 0) + v > 50) outSpace = false;
+                        for (const [k, v] of Object.entries(recipe.outputs)) if ((bld.outputBuffer[k] || 0) + v > bufCap) outSpace = false;
                         if (!outSpace) stallText = " <span style='color:red;'>(Output Full)</span>";
                         
                         const statusText = bld.isWorking ? 'Working...' : ('Waiting' + stallText);
@@ -535,8 +590,9 @@ export class PlacementSystem {
                         progressBar.style.width = pct + '%';
                         progressBar.style.background = '#2ecc71';
                         
+                        const effTime = +(recipe.time / this.gameLogic.getCraftingSpeedMultiplier(bld.type)).toFixed(2);
                         const outText = Object.entries(recipe.outputs).map(([k, v]) => `+${v} ${k}`).join(', ');
-                        rateEl.textContent = bld.isWorking ? outText + ` / ${recipe.time}s` : 'Idle';
+                        rateEl.textContent = bld.isWorking ? outText + ` / ${effTime}s` : 'Idle';
                         rateEl.style.color = bld.isWorking ? '#5f5' : '#aaa';
                     } else {
                         detailsEl.innerHTML = 'No recipe selected';
@@ -570,9 +626,9 @@ export class PlacementSystem {
                         els.ttNode.textContent = typeName;
                         
                         const baseRate = this.gameLogic.baseRates[subType] || 1;
-                        const rate = baseRate * occupant.level;
+                        const rate = +(baseRate * occupant.level * this.gameLogic.getMiningSpeedMultiplier()).toFixed(2);
                         els.ttRate.textContent = rate;
-                        els.ttCost.textContent = '15';
+                        els.ttCost.textContent = this.gameLogic.getBuildingCost('miner');
                         els.worldTooltip.style.display = 'none';
                     } else {
                         els.worldTooltip.style.display = 'block';
@@ -648,7 +704,13 @@ export class PlacementSystem {
             if (bldInfo) {
                 let toRefund = {};
                 if (bldInfo.type === 'storage' && bldInfo.inventoryCount > 0) {
-                    toRefund[bldInfo.storageFilter] = bldInfo.inventoryCount;
+                    if (bldInfo.storedItems) {
+                        for (const [k, v] of Object.entries(bldInfo.storedItems)) {
+                            if (v > 0) toRefund[k] = (toRefund[k] || 0) + v;
+                        }
+                    } else if (bldInfo.storageFilter) {
+                        toRefund[bldInfo.storageFilter] = bldInfo.inventoryCount;
+                    }
                 } else if (bldInfo.type === 'school') {
                     if (bldInfo.burnQueue) {
                         for (const q of bldInfo.burnQueue) {
@@ -676,9 +738,11 @@ export class PlacementSystem {
                     for (const [k, v] of Object.entries(toRefund)) {
                         let remaining = v;
                         for (const tb of this.gameLogic.buildings) {
-                            if (tb.uuid === bldId) continue;
-                            if (tb.type === 'storage' && tb.storageFilter === k) {
-                                const space = 2048 - (tb.inventoryCount || 0) - (tb.inboundCount[k] || 0);
+                            if (tb.uuid === bldId || tb.type !== 'storage' || tb.isEnabled === false) continue;
+                            const accepts = (tb.storageFilters && tb.storageFilters.includes(k)) || tb.storageFilter === k;
+                            if (accepts) {
+                                const totalInbound = Object.values(tb.inboundCount || {}).reduce((s, n) => s + n, 0);
+                                const space = this.gameLogic.getStorageCap() - (tb.inventoryCount || 0) - totalInbound;
                                 if (space > 0) {
                                     const amount = Math.min(remaining, space);
                                     destinations.push({ target: tb, item: k, amount });
